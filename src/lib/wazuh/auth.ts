@@ -69,6 +69,7 @@ async function authenticate(): Promise<string> {
   const dispatcher = getWazuhDispatcher();
 
   console.log(`[WazuhAuth] → Authenticating with Wazuh Manager at ${authUrl} (user: ${config.username})`);
+  console.log(`[WazuhAuth DEBUG] rawUrl: "${config.apiUrl}", authUrl: "${authUrl}", typeof: ${typeof authUrl}`);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), config.timeoutMs);
@@ -132,7 +133,7 @@ async function authenticate(): Promise<string> {
     }
 
     throw new WazuhConnectionError(
-      'Failed to connect to Wazuh Manager authentication endpoint.',
+      `Failed to connect to Wazuh Manager authentication endpoint (${authUrl})`,
       error
     );
   }

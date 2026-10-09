@@ -82,11 +82,22 @@ export function formatSafeError(error: unknown): { response: SafeErrorResponse; 
   }
 
   if (error instanceof WazuhConnectionError) {
+    let causeDetail = '';
+    if (error.cause instanceof Error) {
+      causeDetail = error.cause.message;
+      const innerCause = (error.cause as unknown as { cause?: Error | { message?: string; code?: string } }).cause;
+      if (innerCause) {
+        const innerMsg = typeof innerCause === 'object' && 'message' in innerCause ? innerCause.message : String(innerCause);
+        const innerCode = typeof innerCause === 'object' && 'code' in innerCause ? ` [${innerCause.code}]` : '';
+        causeDetail += ` (${innerMsg}${innerCode})`;
+      }
+    }
+    const causeMsg = causeDetail ? `: ${causeDetail}` : '';
     return {
       response: {
         success: false,
         error: {
-          message: 'Unable to connect to Wazuh Manager API. Verify that the VM is running and accessible.',
+          message: `${error.message}${causeMsg}`,
           code: error.code,
           status: error.statusCode,
         },
