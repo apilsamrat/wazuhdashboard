@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Wazuh Security Operations | Agent Monitor",
-  description: "Custom security monitoring dashboard for Wazuh Manager",
+  title: "Wazuh Operations Console | High Density SOC Dashboard",
+  description: "Enterprise Security Operations Center console for Wazuh with real-time agent telemetry",
 };
 
 export default function RootLayout({
@@ -52,7 +52,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col bg-slate-50 text-zinc-900 dark:bg-[#090a0f] dark:text-zinc-100">
+      <body className="min-h-full flex flex-col bg-[#f8fafc] text-zinc-900 dark:bg-[#07090e] dark:text-zinc-100">
         <ThemeProvider>
           {children}
         </ThemeProvider>

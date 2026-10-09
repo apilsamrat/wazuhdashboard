@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import type { WazuhAgent } from '@/lib/wazuh/types/agents';
 import type { WazuhGroup } from '@/lib/wazuh/types/groups';
 import { AgentStatusBadge } from './AgentStatusBadge';
 import { AddAgentModal } from './AddAgentModal';
 import { GroupsList } from './GroupsList';
+import { MOCK_WAZUH_AGENTS, MOCK_WAZUH_GROUPS } from '@/lib/wazuh/mockData';
 
 interface ApiResponse {
   success: boolean;
@@ -29,69 +30,154 @@ interface GroupsApiResponse {
   };
 }
 
-export function AgentList() {
+export type FilterChip = 'all' | 'active' | 'disconnected' | 'windows' | 'linux' | 'macos';
+
+export interface AgentListProps {
+  onStatsChange?: (stats: {
+    total: number;
+    active: number;
+    disconnected: number;
+    apiStatus: 'checking' | 'connected' | 'error';
+    latencyMs?: number | null;
+  }) => void;
+  filterShortcut?: string | null;
+  isMock?: boolean;
+}
+
+export function AgentList({ onStatsChange, filterShortcut, isMock = false }: AgentListProps) {
+  const router = useRouter();
+
+  // Navigation tab: 'agents' vs 'groups'
   const [activeTab, setActiveTab] = useState<'agents' | 'groups'>('agents');
+
+  // Real data state
   const [agents, setAgents] = useState<WazuhAgent[]>([]);
   const [groups, setGroups] = useState<WazuhGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingGroups, setIsLoadingGroups] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Router
-  const router = useRouter();
+  // Search & Filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeChip, setActiveChip] = useState<FilterChip>('all');
 
-  // Modals state
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
+  // Interactive UI state
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [restartingId, setRestartingId] = useState<string | null>(null);
+  const [restartMessage, setRestartMessage] = useState<{ id: string; text: string; isError?: boolean } | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
-  const fetchAgentsData = async () => {
-    console.log('[AgentList] → Fetching /api/wazuh/agents');
+  // Apply external filter shortcut if provided
+  useEffect(() => {
+    if (filterShortcut) {
+      if (['all', 'active', 'disconnected', 'windows', 'linux', 'macos'].includes(filterShortcut)) {
+        setActiveChip(filterShortcut as FilterChip);
+      }
+    }
+  }, [filterShortcut]);
+
+  // Fetch agents with latency tracking
+  const fetchAgentsData = useCallback(async () => {
+    const startTime = performance.now();
     const response = await fetch('/api/wazuh/agents');
+    const latency = Math.round(performance.now() - startTime);
     const data: ApiResponse = await response.json();
 
     if (!response.ok || !data.success) {
-      console.error('[AgentList] ✗ /api/wazuh/agents error:', data);
-      throw new Error(data.error?.message || 'Failed to load agents from Wazuh.');
+      throw new Error(data.error?.message || 'Failed to load agents from Wazuh Manager.');
     }
 
-    console.log(`[AgentList] ✓ Loaded ${data.data?.agents.length ?? 0} agents from backend`);
-    return data.data?.agents || [];
-  };
+    return {
+      agents: data.data?.agents || [],
+      latency,
+    };
+  }, []);
 
-  const fetchGroupsData = async () => {
-    console.log('[AgentList] → Fetching /api/wazuh/groups');
+  // Fetch groups
+  const fetchGroupsData = useCallback(async () => {
     const res = await fetch('/api/wazuh/groups');
     const data: GroupsApiResponse = await res.json();
     if (!res.ok || !data.success) {
-      console.warn('[AgentList] ⚠ /api/wazuh/groups warning:', data);
       return [];
     }
-    console.log(`[AgentList] ✓ Loaded ${data.data?.groups.length ?? 0} groups from backend`);
     return data.data?.groups || [];
-  };
+  }, []);
 
+  // Initial load
   useEffect(() => {
     let cancelled = false;
 
-    console.log('[AgentList] Initializing dashboard data fetch...');
+    if (isMock) {
+      setError(null);
+      setIsLoading(false);
+      setIsLoadingGroups(false);
+      setAgents(MOCK_WAZUH_AGENTS);
+      setGroups(MOCK_WAZUH_GROUPS);
+      setLastRefreshed(new Date());
+
+      const activeCount = MOCK_WAZUH_AGENTS.filter((a) => a.status.toLowerCase() === 'active').length;
+      const disconnCount = MOCK_WAZUH_AGENTS.filter((a) => a.status.toLowerCase() === 'disconnected').length;
+
+      if (onStatsChange) {
+        onStatsChange({
+          total: MOCK_WAZUH_AGENTS.length,
+          active: activeCount,
+          disconnected: disconnCount,
+          apiStatus: 'connected',
+          latencyMs: 8,
+        });
+      }
+      return;
+    }
+
+    if (onStatsChange) {
+      onStatsChange({
+        total: 0,
+        active: 0,
+        disconnected: 0,
+        apiStatus: 'checking',
+      });
+    }
+
     Promise.all([fetchAgentsData(), fetchGroupsData()])
-      .then(([agentList, groupList]) => {
+      .then(([{ agents: agentList, latency }, groupList]) => {
         if (!cancelled) {
-          console.log(`[AgentList] ✓ Initial fetch successful: ${agentList.length} agents, ${groupList.length} groups`);
           setAgents(agentList);
           setGroups(groupList);
           setLastRefreshed(new Date());
+
+          const activeCount = agentList.filter((a) => a.status.toLowerCase() === 'active').length;
+          const disconnCount = agentList.filter((a) => a.status.toLowerCase() === 'disconnected').length;
+
+          if (onStatsChange) {
+            onStatsChange({
+              total: agentList.length,
+              active: activeCount,
+              disconnected: disconnCount,
+              apiStatus: 'connected',
+              latencyMs: latency,
+            });
+          }
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          console.error('[AgentList] ✗ Initial fetch failed:', err);
-          setError(
-            err instanceof Error ? err.message : 'An unexpected error occurred while fetching agents.'
-          );
+          const msg = err instanceof Error ? err.message : 'Wazuh API unreachable.';
+          setError(msg);
+          if (onStatsChange) {
+            onStatsChange({
+              total: 0,
+              active: 0,
+              disconnected: 0,
+              apiStatus: 'error',
+            });
+          }
         }
       })
       .finally(() => {
@@ -104,55 +190,168 @@ export function AgentList() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [fetchAgentsData, fetchGroupsData, onStatsChange, isMock]);
 
+  // Manual refresh
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     setError(null);
-    console.log('[AgentList] → User requested manual refresh');
+
+    if (isMock) {
+      setTimeout(() => {
+        setAgents(MOCK_WAZUH_AGENTS);
+        setGroups(MOCK_WAZUH_GROUPS);
+        setLastRefreshed(new Date());
+        setIsRefreshing(false);
+      }, 350);
+      return;
+    }
 
     try {
-      const [agentList, groupList] = await Promise.all([fetchAgentsData(), fetchGroupsData()]);
-      console.log(`[AgentList] ✓ Manual refresh successful: ${agentList.length} agents, ${groupList.length} groups`);
+      const [{ agents: agentList, latency }, groupList] = await Promise.all([
+        fetchAgentsData(),
+        fetchGroupsData(),
+      ]);
+
       setAgents(agentList);
       setGroups(groupList);
       setLastRefreshed(new Date());
+
+      const activeCount = agentList.filter((a) => a.status.toLowerCase() === 'active').length;
+      const disconnCount = agentList.filter((a) => a.status.toLowerCase() === 'disconnected').length;
+
+      if (onStatsChange) {
+        onStatsChange({
+          total: agentList.length,
+          active: activeCount,
+          disconnected: disconnCount,
+          apiStatus: 'connected',
+          latencyMs: latency,
+        });
+      }
     } catch (err) {
-      console.error('[AgentList] ✗ Manual refresh failed:', err);
-      setError(
-        err instanceof Error ? err.message : 'An unexpected error occurred while fetching agents.'
-      );
+      const msg = err instanceof Error ? err.message : 'Wazuh API refresh failed.';
+      setError(msg);
+      if (onStatsChange) {
+        onStatsChange({
+          total: agents.length,
+          active: agents.filter((a) => a.status.toLowerCase() === 'active').length,
+          disconnected: agents.filter((a) => a.status.toLowerCase() === 'disconnected').length,
+          apiStatus: 'error',
+        });
+      }
     } finally {
       setIsRefreshing(false);
     }
   };
 
+  // Copy agent ID to clipboard
+  const handleCopyId = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(id);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  // Verified backend operation: Restart Agent
+  const handleRestartAgent = async (e: React.MouseEvent, agent: WazuhAgent) => {
+    e.stopPropagation();
+    if (agent.id === '000') {
+      alert('Cannot restart the Wazuh Manager daemon via agent restart.');
+      return;
+    }
+
+    const confirmRestart = window.confirm(`Send restart command to Agent ${agent.name} (#${agent.id})?`);
+    if (!confirmRestart) return;
+
+    setRestartingId(agent.id);
+    setRestartMessage(null);
+
+    if (isMock) {
+      setTimeout(() => {
+        setRestartingId(null);
+        setRestartMessage({ id: agent.id, text: 'Restart signal delivered (Demo)' });
+        setTimeout(() => setRestartMessage(null), 4000);
+      }, 500);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/wazuh/agents/${agent.id}/restart`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(data.error?.message || 'Restart command rejected.');
+      }
+
+      setRestartMessage({ id: agent.id, text: 'Restart signal delivered' });
+      setTimeout(() => setRestartMessage(null), 4000);
+    } catch (err) {
+      setRestartMessage({
+        id: agent.id,
+        text: err instanceof Error ? err.message : 'Restart failed',
+        isError: true,
+      });
+      setTimeout(() => setRestartMessage(null), 4000);
+    } finally {
+      setRestartingId(null);
+    }
+  };
+
+  // Filtered agents calculation
   const filteredAgents = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+
     return agents.filter((agent) => {
+      // 1. Text Search matching
       const matchesSearch =
-        searchQuery === '' ||
-        agent.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        agent.id.includes(searchQuery) ||
-        (agent.ip && agent.ip.includes(searchQuery)) ||
-        (agent.os?.name && agent.os.name.toLowerCase().includes(searchQuery.toLowerCase()));
+        q === '' ||
+        agent.name.toLowerCase().includes(q) ||
+        agent.id.includes(q) ||
+        (agent.ip && agent.ip.toLowerCase().includes(q)) ||
+        (agent.os?.name && agent.os.name.toLowerCase().includes(q)) ||
+        (agent.os?.platform && agent.os.platform.toLowerCase().includes(q));
 
-      const matchesStatus =
-        statusFilter === 'all' || agent.status.toLowerCase() === statusFilter.toLowerCase();
+      if (!matchesSearch) return false;
 
-      return matchesSearch && matchesStatus;
+      // 2. Chip Filter matching
+      if (activeChip === 'all') return true;
+      if (activeChip === 'active') return agent.status.toLowerCase() === 'active';
+      if (activeChip === 'disconnected') return agent.status.toLowerCase() === 'disconnected';
+
+      const osStr = `${agent.os?.name || ''} ${agent.os?.platform || ''}`.toLowerCase();
+      if (activeChip === 'windows') return osStr.includes('windows');
+      if (activeChip === 'linux') return osStr.includes('linux') || osStr.includes('ubuntu') || osStr.includes('debian') || osStr.includes('centos') || osStr.includes('rhel');
+      if (activeChip === 'macos') return osStr.includes('darwin') || osStr.includes('mac') || osStr.includes('osx');
+
+      return true;
     });
-  }, [agents, searchQuery, statusFilter]);
+  }, [agents, searchQuery, activeChip]);
 
+  // Pagination calculation
+  const totalPages = Math.max(1, Math.ceil(filteredAgents.length / pageSize));
+  const paginatedAgents = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredAgents.slice(start, start + pageSize);
+  }, [filteredAgents, currentPage, pageSize]);
+
+  // Reset page to 1 when search or filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, activeChip]);
+
+  // Metrics computation from real data
   const stats = useMemo(() => {
     const total = agents.length;
     const active = agents.filter((a) => a.status.toLowerCase() === 'active').length;
     const disconnected = agents.filter((a) => a.status.toLowerCase() === 'disconnected').length;
-    const synced = agents.filter((a) => a.group_config_status?.toLowerCase() === 'synced').length;
-    return { total, active, disconnected, synced };
-  }, [agents]);
+    return { total, active, disconnected, groupCount: groups.length };
+  }, [agents, groups]);
 
   const formatLastKeepAlive = (dateStr?: string) => {
-    if (!dateStr) return 'N/A';
+    if (!dateStr) return 'Never';
     if (dateStr === '9999-12-31T23:59:59+00:00') return 'Active (Manager)';
     try {
       const date = new Date(dateStr);
@@ -163,6 +362,7 @@ export function AgentList() {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
+        hour12: false,
       });
     } catch {
       return dateStr;
@@ -170,106 +370,152 @@ export function AgentList() {
   };
 
   return (
-    <div className="w-full space-y-6">
-      {/* Top Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 backdrop-blur-xl shadow-sm dark:shadow-lg hover:border-zinc-300 dark:hover:border-zinc-700 transition">
+    <div className="w-full space-y-5">
+      
+      {/* 1. High Density SOC KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Total Agents */}
+        <div
+          onClick={() => setActiveChip('all')}
+          className={`p-3.5 rounded-lg bg-white dark:bg-[#0d1117] border transition cursor-pointer ${
+            activeChip === 'all'
+              ? 'border-[#e01e37] shadow-sm shadow-[#e01e37]/15'
+              : 'border-zinc-200 dark:border-[#1c2738] hover:border-zinc-300 dark:hover:border-[#2a3a52]'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Total Agents</span>
-            <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-              </svg>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Total Agents
             </span>
+            <span className="text-[10px] font-mono text-zinc-400">FLEET</span>
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
-            {isLoading ? '...' : stats.total}
-          </p>
-          <p className="mt-1 text-xs text-zinc-500">Registered on Wazuh Manager</p>
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold tracking-tight text-zinc-900 dark:text-white tabular-nums">
+              {isLoading ? '...' : stats.total}
+            </span>
+            <span className="text-[10px] text-zinc-500 font-mono">registered</span>
+          </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 backdrop-blur-xl shadow-sm dark:shadow-lg hover:border-zinc-300 dark:hover:border-zinc-700 transition">
+        {/* Active Agents */}
+        <div
+          onClick={() => setActiveChip('active')}
+          className={`p-3.5 rounded-lg bg-white dark:bg-[#0d1117] border transition cursor-pointer ${
+            activeChip === 'active'
+              ? 'border-emerald-500 shadow-sm shadow-emerald-500/15'
+              : 'border-zinc-200 dark:border-[#1c2738] hover:border-zinc-300 dark:hover:border-[#2a3a52]'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Active Agents</span>
-            <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+            <div className="flex items-center gap-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Active Agents
+              </span>
+            </div>
+            <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">ONLINE</span>
+          </div>
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {isLoading ? '...' : stats.active}
+            </span>
+            <span className="text-[10px] text-zinc-500 font-mono">
+              {stats.total > 0 ? `${Math.round((stats.active / stats.total) * 100)}%` : '0%'}
             </span>
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
-            {isLoading ? '...' : stats.active}
-          </p>
-          <p className="mt-1 text-xs text-zinc-500">Actively sending heartbeats</p>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 backdrop-blur-xl shadow-sm dark:shadow-lg hover:border-zinc-300 dark:hover:border-zinc-700 transition">
+        {/* Disconnected Agents */}
+        <div
+          onClick={() => setActiveChip('disconnected')}
+          className={`p-3.5 rounded-lg bg-white dark:bg-[#0d1117] border transition cursor-pointer ${
+            activeChip === 'disconnected'
+              ? 'border-rose-500 shadow-sm shadow-rose-500/15'
+              : 'border-zinc-200 dark:border-[#1c2738] hover:border-zinc-300 dark:hover:border-[#2a3a52]'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Disconnected</span>
-            <span className="p-2 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-              </svg>
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Disconnected
+              </span>
+            </div>
+            <span className="text-[10px] font-mono text-rose-600 dark:text-rose-400">ALERT</span>
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-rose-600 dark:text-rose-400">
-            {isLoading ? '...' : stats.disconnected}
-          </p>
-          <p className="mt-1 text-xs text-zinc-500">Unreachable or stopped</p>
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400 tabular-nums">
+              {isLoading ? '...' : stats.disconnected}
+            </span>
+            <span className="text-[10px] text-zinc-500 font-mono">unreachable</span>
+          </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 backdrop-blur-xl shadow-sm dark:shadow-lg hover:border-zinc-300 dark:hover:border-zinc-700 transition">
+        {/* Configuration Groups */}
+        <div
+          onClick={() => setActiveTab('groups')}
+          className={`p-3.5 rounded-lg bg-white dark:bg-[#0d1117] border transition cursor-pointer ${
+            activeTab === 'groups'
+              ? 'border-sky-500 shadow-sm shadow-sky-500/15'
+              : 'border-zinc-200 dark:border-[#1c2738] hover:border-zinc-300 dark:hover:border-[#2a3a52]'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Config Groups</span>
-            <span className="p-2 rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Config Groups
             </span>
+            <span className="text-[10px] font-mono text-sky-500">POLICY</span>
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-sky-600 dark:text-sky-400">
-            {isLoadingGroups ? '...' : groups.length}
-          </p>
-          <p className="mt-1 text-xs text-zinc-500">Configured policy groups</p>
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold tracking-tight text-zinc-900 dark:text-white tabular-nums">
+              {isLoadingGroups ? '...' : stats.groupCount}
+            </span>
+            <span className="text-[10px] text-zinc-500 font-mono">assigned</span>
+          </div>
         </div>
       </div>
 
-      {/* Tabs navigation: Endpoints vs Groups */}
-      <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-2">
-        <div className="flex items-center gap-2">
+      {/* 2. Top Navigation Tabs: All Agents vs Groups */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-[#1c2738] pb-3">
+        <div className="flex items-center gap-1 bg-zinc-100 dark:bg-[#0d1117] p-1 rounded-lg border border-zinc-200 dark:border-[#1c2738]">
           <button
             type="button"
             onClick={() => setActiveTab('agents')}
-            className={`px-4 py-2 text-sm font-semibold rounded-xl transition cursor-pointer ${activeTab === 'agents'
-              ? 'bg-zinc-900 text-white dark:bg-zinc-800 dark:text-white shadow-sm'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900/60'
-              }`}
+            className={`px-3 py-1.5 text-xs font-mono font-medium rounded-md transition cursor-pointer ${
+              activeTab === 'agents'
+                ? 'bg-white dark:bg-[#131924] text-zinc-900 dark:text-white shadow-xs'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+            }`}
           >
-            All Endpoints ({agents.length})
+            All Agents ({agents.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('groups')}
-            className={`px-4 py-2 text-sm font-semibold rounded-xl transition cursor-pointer ${activeTab === 'groups'
-              ? 'bg-zinc-900 text-white dark:bg-zinc-800 dark:text-white shadow-sm'
-              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900/60'
-              }`}
+            className={`px-3 py-1.5 text-xs font-mono font-medium rounded-md transition cursor-pointer ${
+              activeTab === 'groups'
+                ? 'bg-white dark:bg-[#131924] text-zinc-900 dark:text-white shadow-xs'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+            }`}
           >
             Groups ({groups.length})
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 self-end sm:self-auto">
           {lastRefreshed && (
-            <span className="text-xs text-zinc-500 hidden sm:inline">
-              Updated {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            <span className="text-[11px] font-mono text-zinc-500 hidden md:inline">
+              Synced {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
             </span>
           )}
 
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 active:scale-95 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#e01e37] hover:bg-[#c1121f] text-white shadow-xs transition cursor-pointer"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
@@ -279,12 +525,12 @@ export function AgentList() {
 
           <button
             type="button"
-            onClick={() => handleManualRefresh()}
+            onClick={handleManualRefresh}
             disabled={isLoading || isRefreshing}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent active:scale-95 disabled:opacity-50 transition cursor-pointer shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-md bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 dark:bg-[#0d1117] dark:hover:bg-[#131924] dark:text-zinc-300 dark:border-[#1c2738] transition cursor-pointer disabled:opacity-50"
           >
             <svg
-              className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin' : ''}`}
+              className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin text-[#e01e37]' : ''}`}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -296,7 +542,7 @@ export function AgentList() {
         </div>
       </div>
 
-      {/* View Content: Groups Tab */}
+      {/* 3. Main View Switch */}
       {activeTab === 'groups' ? (
         <GroupsList
           groups={groups}
@@ -304,120 +550,126 @@ export function AgentList() {
           onRefresh={fetchGroupsData}
         />
       ) : (
-        /* Endpoints Tab */
-        <div className="space-y-4">
-          {/* Control Bar: Search & Status Filter */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800/80 shadow-sm backdrop-blur-md flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-            <div className="flex flex-1 items-center gap-3">
-              <div className="relative flex-1 max-w-md">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-400">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                </div>
-                <input
-                  type="text"
-                  placeholder="Search by name, ID, IP, or OS..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 text-sm bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-300 dark:border-zinc-700/80 rounded-xl text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition"
-                />
-                {searchQuery && (
+        /* Agents View */
+        <div className="space-y-3">
+          
+          {/* Controls: Filter Chips & Live Search */}
+          <div className="p-3 rounded-lg bg-white dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+            
+            {/* Filter Chips */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+              <span className="text-[10px] font-mono uppercase text-zinc-400 mr-1 hidden sm:inline">Filters:</span>
+              {(['all', 'active', 'disconnected', 'windows', 'linux', 'macos'] as FilterChip[]).map((chip) => {
+                const isActive = activeChip === chip;
+                const label = chip === 'macos' ? 'macOS' : chip.charAt(0).toUpperCase() + chip.slice(1);
+                return (
                   <button
+                    key={chip}
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-xs text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                    onClick={() => setActiveChip(chip)}
+                    className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#e01e37] text-white shadow-xs'
+                        : 'bg-zinc-100 dark:bg-[#131924] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border border-transparent hover:border-zinc-300 dark:hover:border-[#2a3a52]'
+                    }`}
                   >
-                    Clear
+                    {label}
                   </button>
-                )}
-              </div>
+                );
+              })}
+            </div>
 
-              <div className="flex items-center gap-2">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  aria-label="Filter agents by status"
-                  className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-300 dark:border-zinc-700/80 rounded-xl text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition cursor-pointer"
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="active">Active Only</option>
-                  <option value="disconnected">Disconnected</option>
-                  <option value="pending">Pending</option>
-                  <option value="never_connected">Never Connected</option>
-                </select>
+            {/* Live Search Input */}
+            <div className="relative w-full md:w-80">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
               </div>
+              <input
+                type="text"
+                placeholder="Search name, ID, IP, or OS..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-7 py-1.5 text-xs font-mono bg-zinc-50 dark:bg-[#07090e] border border-zinc-200 dark:border-[#1c2738] rounded-md text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-[#e01e37] transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-xs text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Error State */}
+          {/* Error Banner */}
           {error && (
-            <div className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 backdrop-blur-md text-rose-900 dark:text-rose-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="p-2 rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 mt-0.5">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
+            <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3 text-xs font-mono">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-rose-500 shrink-0" />
+                <span>
+                  <strong>Wazuh API Error:</strong> {error}
                 </span>
-                <div>
-                  <h4 className="text-sm font-semibold text-rose-800 dark:text-rose-300">Wazuh API Error</h4>
-                  <p className="text-xs text-rose-700 dark:text-rose-200/80 mt-1">{error}</p>
-                </div>
               </div>
               <button
                 type="button"
-                onClick={() => handleManualRefresh()}
+                onClick={handleManualRefresh}
                 disabled={isLoading || isRefreshing}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition self-end sm:self-auto cursor-pointer disabled:opacity-50"
+                className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-mono text-[11px] transition shrink-0 cursor-pointer disabled:opacity-50"
               >
                 Retry Connection
               </button>
             </div>
           )}
 
-          {/* Main Agent List Table */}
-          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/40 backdrop-blur-xl overflow-hidden shadow-sm dark:shadow-2xl">
+          {/* High Density Agents Table */}
+          <div className="rounded-lg border border-zinc-200 dark:border-[#1c2738] bg-white dark:bg-[#0d1117] overflow-hidden">
             {isLoading && agents.length === 0 ? (
-              <div className="p-6 space-y-4">
-                <div className="h-6 w-48 bg-zinc-200 dark:bg-zinc-800/70 rounded-md animate-pulse" />
-                <div className="space-y-3 pt-2">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-16 w-full bg-zinc-100 dark:bg-zinc-800/40 rounded-xl animate-pulse" />
+              <div className="p-6 space-y-3">
+                <div className="h-4 w-40 bg-zinc-200 dark:bg-[#1c2738] rounded animate-pulse" />
+                <div className="space-y-2 pt-2">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="h-10 w-full bg-zinc-100 dark:bg-[#131924] rounded animate-pulse" />
                   ))}
                 </div>
               </div>
             ) : filteredAgents.length === 0 ? (
-              <div className="py-16 px-6 text-center">
-                <div className="inline-flex p-4 rounded-full bg-zinc-100 dark:bg-zinc-800/50 text-zinc-400 dark:text-zinc-500 mb-3">
-                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="py-14 px-4 text-center">
+                <div className="inline-flex p-3 rounded-full bg-zinc-100 dark:bg-[#131924] text-zinc-400 mb-2">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                   </svg>
                 </div>
-                <h3 className="text-base font-semibold text-zinc-900 dark:text-white">No agents found</h3>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
-                  {searchQuery || statusFilter !== 'all'
-                    ? 'No registered agents match your current search query or status filter.'
-                    : 'There are currently no agents registered on this Wazuh Manager.'}
+                <h3 className="text-xs font-mono font-semibold text-zinc-900 dark:text-white uppercase">
+                  No matching agents
+                </h3>
+                <p className="mt-1 text-[11px] font-mono text-zinc-500 max-w-sm mx-auto">
+                  {searchQuery || activeChip !== 'all'
+                    ? 'No registered agents match the current filter criteria.'
+                    : 'No agents registered on this Wazuh Manager.'}
                 </p>
-                <div className="mt-4 flex items-center justify-center gap-3">
-                  {(searchQuery || statusFilter !== 'all') && (
+                <div className="mt-3 flex items-center justify-center gap-2">
+                  {(searchQuery || activeChip !== 'all') && (
                     <button
                       type="button"
                       onClick={() => {
                         setSearchQuery('');
-                        setStatusFilter('all');
+                        setActiveChip('all');
                       }}
-                      className="px-3.5 py-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-mono text-[#e01e37] hover:underline cursor-pointer"
                     >
-                      Reset filters
+                      Clear filters
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setIsAddModalOpen(true)}
-                    className="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+                    className="px-3 py-1 text-[11px] font-mono bg-[#e01e37] text-white rounded cursor-pointer"
                   >
-                    + Enroll New Agent
+                    + Enroll Agent
                   </button>
                 </div>
               </div>
@@ -425,70 +677,88 @@ export function AgentList() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      <th className="py-3.5 px-4">Agent</th>
-                      <th className="py-3.5 px-4">Status</th>
-                      <th className="py-3.5 px-4">IP Address</th>
-                      <th className="py-3.5 px-4">Operating System</th>
-                      <th className="py-3.5 px-4">Version</th>
-                      <th className="py-3.5 px-4">Group Config</th>
-                      <th className="py-3.5 px-4">Last Keepalive</th>
-                      <th className="py-3.5 px-4 text-right">Actions</th>
+                    <tr className="border-b border-zinc-200 dark:border-[#1c2738] bg-zinc-50 dark:bg-[#07090e] text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      <th className="py-2.5 px-3">Agent ID</th>
+                      <th className="py-2.5 px-3">Name</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">IP Address</th>
+                      <th className="py-2.5 px-3">Operating System</th>
+                      <th className="py-2.5 px-3">Version</th>
+                      <th className="py-2.5 px-3">Last Keepalive</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60 text-sm">
-                    {filteredAgents.map((agent) => (
+                  <tbody className="divide-y divide-zinc-200 dark:divide-[#1c2738] text-xs">
+                    {paginatedAgents.map((agent) => (
                       <tr
                         key={agent.id}
                         onClick={() => router.push(`/agents/${agent.id}`)}
-                        className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition group cursor-pointer"
+                        className="hover:bg-zinc-50 dark:hover:bg-[#131924]/80 transition group cursor-pointer"
                       >
-                        {/* Agent ID & Name */}
-                        <td className="py-4 px-4">
-                          <div className="flex items-center gap-3">
-                            <span className="font-mono text-xs px-2 py-1 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700/60 font-medium">
+                        {/* Agent ID with Copy Action */}
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#131924] text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-[#1c2738] font-bold">
                               {agent.id}
                             </span>
-                            <div>
-                              <div className="font-semibold text-zinc-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition flex items-center gap-2">
-                                {agent.name}
-                                {agent.id === '000' && (
-                                  <span className="px-1.5 py-0.2 rounded text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-transparent font-normal">
-                                    Manager
-                                  </span>
-                                )}
-                              </div>
-                              {agent.node_name && (
-                                <div className="text-[11px] text-zinc-500">
-                                  Node: {agent.node_name}
-                                </div>
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyId(e, agent.id)}
+                              title="Copy Agent ID"
+                              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition opacity-0 group-hover:opacity-100 p-0.5 cursor-pointer"
+                            >
+                              {copiedId === agent.id ? (
+                                <span className="text-[10px] font-mono text-emerald-500">Copied!</span>
+                              ) : (
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
                               )}
-                            </div>
+                            </button>
                           </div>
                         </td>
 
+                        {/* Name & Node */}
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-[#e01e37] transition">
+                              {agent.name}
+                            </span>
+                            {agent.id === '000' && (
+                              <span className="px-1 py-0.2 rounded text-[9px] font-mono font-medium uppercase bg-[#e01e37]/15 text-[#e01e37] border border-[#e01e37]/30">
+                                Manager
+                              </span>
+                            )}
+                          </div>
+                          {agent.node_name && (
+                            <div className="text-[10px] font-mono text-zinc-400">
+                              Node: {agent.node_name}
+                            </div>
+                          )}
+                        </td>
+
                         {/* Status Badge */}
-                        <td className="py-4 px-4">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <AgentStatusBadge status={agent.status} />
                         </td>
 
                         {/* IP Address */}
-                        <td className="py-4 px-4 font-mono text-xs text-zinc-600 dark:text-zinc-300">
+                        <td className="py-2 px-3 whitespace-nowrap font-mono text-xs text-zinc-600 dark:text-zinc-300">
                           <div>{agent.ip || 'Unknown'}</div>
                           {agent.registerIP && agent.registerIP !== agent.ip && (
-                            <div className="text-[10px] text-zinc-400 dark:text-zinc-500">Reg: {agent.registerIP}</div>
+                            <div className="text-[10px] text-zinc-400">Reg: {agent.registerIP}</div>
                           )}
                         </td>
 
                         {/* Operating System */}
-                        <td className="py-4 px-4 text-xs text-zinc-600 dark:text-zinc-300">
+                        <td className="py-2 px-3 whitespace-nowrap text-xs text-zinc-600 dark:text-zinc-300">
                           <div className="font-medium text-zinc-800 dark:text-zinc-200">
                             {agent.os?.name || 'Unknown OS'}
                           </div>
-                          <div className="text-[11px] text-zinc-400 dark:text-zinc-500 flex items-center gap-1.5">
+                          <div className="text-[10px] font-mono text-zinc-400 flex items-center gap-1">
                             <span>{agent.os?.version || ''}</span>
                             {agent.os?.arch && (
-                              <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] text-zinc-600 dark:text-zinc-400 font-mono">
+                              <span className="px-1 py-0.2 rounded bg-zinc-100 dark:bg-[#131924] text-[9px] text-zinc-500 font-mono">
                                 {agent.os.arch}
                               </span>
                             )}
@@ -496,43 +766,63 @@ export function AgentList() {
                         </td>
 
                         {/* Wazuh Version */}
-                        <td className="py-4 px-4 text-xs font-mono text-zinc-600 dark:text-zinc-300">
-                          {agent.version || 'Unknown'}
-                        </td>
-
-                        {/* Group Config Status */}
-                        <td className="py-4 px-4 text-xs">
-                          {agent.group_config_status ? (
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${agent.group_config_status.toLowerCase() === 'synced'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800/40'
-                                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-                                }`}
-                            >
-                              {agent.group_config_status}
-                            </span>
-                          ) : (
-                            <span className="text-zinc-400 dark:text-zinc-500 text-xs">-</span>
-                          )}
+                        <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {agent.version || '—'}
                         </td>
 
                         {/* Last Keepalive */}
-                        <td className="py-4 px-4 text-xs text-zinc-500 dark:text-zinc-400">
+                        <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                           {formatLastKeepAlive(agent.lastKeepAlive)}
                         </td>
 
                         {/* Actions */}
-                        <td className="py-4 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              router.push(`/agents/${agent.id}`);
-                            }}
-                            className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 px-2.5 py-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                          >
-                            Details →
-                          </button>
+                        <td className="py-2 px-3 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1">
+                            {/* Inline restart feedback if active */}
+                            {restartMessage && restartMessage.id === agent.id && (
+                              <span
+                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                                  restartMessage.isError
+                                    ? 'bg-rose-500/20 text-rose-400'
+                                    : 'bg-emerald-500/20 text-emerald-400'
+                                }`}
+                              >
+                                {restartMessage.text}
+                              </span>
+                            )}
+
+                            {/* Restart Agent Button (Verified backend operation) */}
+                            {agent.id !== '000' && agent.status.toLowerCase() === 'active' && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleRestartAgent(e, agent)}
+                                disabled={restartingId === agent.id}
+                                title="Restart Agent Daemon"
+                                className="px-2 py-1 rounded text-[10px] font-mono text-zinc-500 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-zinc-100 dark:hover:bg-[#131924] transition cursor-pointer disabled:opacity-50"
+                              >
+                                {restartingId === agent.id ? (
+                                  <svg className="w-3 h-3 animate-spin text-amber-500" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                                  </svg>
+                                ) : (
+                                  'Restart'
+                                )}
+                              </button>
+                            )}
+
+                            {/* View Details */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(`/agents/${agent.id}`);
+                              }}
+                              className="px-2 py-1 rounded text-[10px] font-mono font-semibold text-[#e01e37] hover:bg-[#e01e37]/10 transition cursor-pointer"
+                            >
+                              Inspect →
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -540,11 +830,62 @@ export function AgentList() {
                 </table>
               </div>
             )}
+
+            {/* Pagination & Telemetry Footer */}
+            {filteredAgents.length > 0 && (
+              <div className="px-3 py-2 border-t border-zinc-200 dark:border-[#1c2738] bg-zinc-50 dark:bg-[#07090e] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
+                <div>
+                  Showing {Math.min(filteredAgents.length, (currentPage - 1) * pageSize + 1)}–{Math.min(filteredAgents.length, currentPage * pageSize)} of {filteredAgents.length} agents
+                  {filteredAgents.length < agents.length && ` (filtered from ${agents.length})`}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span>Rows:</span>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                      className="bg-zinc-100 dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738] rounded px-1.5 py-0.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none"
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={currentPage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738] disabled:opacity-40 hover:bg-zinc-200 dark:hover:bg-[#131924] transition cursor-pointer"
+                    >
+                      ‹ Prev
+                    </button>
+                    <span className="px-1.5 text-zinc-700 dark:text-zinc-300">
+                      {currentPage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738] disabled:opacity-40 hover:bg-zinc-200 dark:hover:bg-[#131924] transition cursor-pointer"
+                    >
+                      Next ›
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Add / Enroll Agent Modal */}
+      {/* Enroll Agent Modal */}
       <AddAgentModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
