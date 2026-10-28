@@ -75,12 +75,12 @@ export function WazuhHeader({
             </div>
           </Link>
 
-          {/* Data Mode Switcher (Live Gateway vs Demo Fleet) */}
+          {/* Data Mode Switcher (Live Gateway vs Mock Data) */}
           {onToggleDataMode && (
             <button
               type="button"
               onClick={onToggleDataMode}
-              title="Click to toggle between Live Wazuh Gateway and Mock / Demo Fleet"
+              title="Click to toggle between Live Wazuh Gateway and Mock Data"
               className={`flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono cursor-pointer transition select-none ${dataMode === 'mock'
                   ? 'bg-amber-500/15 text-amber-500 border-amber-500/40 hover:bg-amber-500/25 shadow-xs'
                   : 'bg-zinc-100 dark:bg-[#0d1117] border-zinc-200 dark:border-[#1c2738] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-[#2a3a52]'
@@ -89,7 +89,7 @@ export function WazuhHeader({
               {dataMode === 'mock' ? (
                 <>
                   <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span className="font-semibold">Demo Fleet</span>
+                  <span className="font-semibold">Mock Data</span>
                   <span className="text-[10px] px-1 py-0.2 rounded bg-amber-500/25 text-amber-400 uppercase font-bold">
                     MOCK
                   </span>
@@ -179,7 +179,7 @@ export function WazuhHeader({
               type="button"
               onClick={onRefresh}
               disabled={isRefreshing}
-              title="Refresh Fleet Data"
+              title="Refresh Agents Data"
               className="p-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-[#0d1117] dark:hover:bg-[#131924] border border-zinc-200 dark:border-[#1c2738] text-zinc-600 dark:text-zinc-300 transition cursor-pointer disabled:opacity-50"
             >
               <svg

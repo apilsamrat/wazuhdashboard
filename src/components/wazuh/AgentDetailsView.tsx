@@ -282,7 +282,7 @@ export function AgentDetailsView({ agentId }: AgentDetailsViewProps) {
           <Link
             href="/"
             className="p-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-[#0d1117] dark:hover:bg-[#131924] border border-zinc-200 dark:border-[#1c2738] text-zinc-600 dark:text-zinc-300 transition"
-            title="Back to Fleet Console"
+            title="Back to Agents Overview"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -416,7 +416,7 @@ export function AgentDetailsView({ agentId }: AgentDetailsViewProps) {
           {/* Identity & Core Info */}
           <div className="p-4 rounded-lg bg-white dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738] space-y-3 font-mono">
             <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Identity & Fleet Status
+              Identity & Agent Status
             </h3>
             <div className="divide-y divide-zinc-200 dark:divide-[#1c2738] text-xs">
               <div className="py-2 flex justify-between">

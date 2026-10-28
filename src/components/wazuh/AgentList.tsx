@@ -387,7 +387,7 @@ export function AgentList({ onStatsChange, filterShortcut, isMock = false }: Age
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Total Agents
             </span>
-            <span className="text-[10px] font-mono text-zinc-400">FLEET</span>
+            <span className="text-[10px] font-mono text-zinc-400">AGENTS</span>
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
             <span className="font-mono text-2xl font-bold tracking-tight text-zinc-900 dark:text-white tabular-nums">

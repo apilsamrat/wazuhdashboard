@@ -50,7 +50,7 @@ export default async function AgentPage({ params }: AgentPageProps) {
               href="/"
               className="px-3 py-1.5 text-xs font-mono rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-[#0d1117] dark:hover:bg-[#131924] text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-[#1c2738] transition"
             >
-              ← Fleet Overview
+              ← Agents Overview
             </Link>
           </div>
         </div>

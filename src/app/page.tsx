@@ -65,7 +65,7 @@ export default function WazuhOperationsDashboard() {
     latencyMs: null,
   });
 
-  // Fleet state
+  // Agents state
   const [liveAgents, setLiveAgents] = useState<WazuhAgent[]>([]);
   const [liveGroups, setLiveGroups] = useState<WazuhGroup[]>([]);
 
@@ -170,7 +170,7 @@ export default function WazuhOperationsDashboard() {
         <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8">
           <nav className="flex items-center gap-1.5 overflow-x-auto py-2 text-xs font-mono">
 
-            {/* Endpoints Fleet */}
+            {/* Agents */}
             <button
               type="button"
               onClick={() => setActiveTab('agents')}
@@ -179,7 +179,7 @@ export default function WazuhOperationsDashboard() {
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
                 }`}
             >
-              <span>Agents Fleet</span>
+              <span>Agents</span>
               <span className="px-1.5 py-0.2 rounded text-[10px] bg-zinc-200 dark:bg-[#1c2738] text-zinc-700 dark:text-zinc-300">
                 {currentStats.total}
               </span>
@@ -420,7 +420,7 @@ export default function WazuhOperationsDashboard() {
             />
             <span>
               {isMock
-                ? 'Mode: Demo Fleet Simulation (All Wazuh Modules Active: Vulnerabilities, MITRE ATT&CK, FIM, SCA, PCI DSS, Syscollector)'
+                ? 'Mode: Mock Data (All Wazuh Modules Active: Vulnerabilities, MITRE ATT&CK, FIM, SCA, PCI DSS, Syscollector)'
                 : 'Mode: Connected to Live Wazuh API Gateway'}
             </span>
           </div>
