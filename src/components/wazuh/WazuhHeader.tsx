@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 
 export interface WazuhHeaderProps {
+  onToggleDrawer?: () => void;
+  isDrawerOpen?: boolean;
   totalAgents?: number;
   activeAgents?: number;
   disconnectedAgents?: number;
@@ -19,6 +21,8 @@ export interface WazuhHeaderProps {
 }
 
 export function WazuhHeader({
+  onToggleDrawer,
+  isDrawerOpen = false,
   totalAgents,
   activeAgents,
   disconnectedAgents,
@@ -44,7 +48,25 @@ export function WazuhHeader({
       <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
 
         {/* Left: Wazuh Branding with Geometric Shield */}
-        <div className="flex items-center gap-5 shrink-0">
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          {/* Drawer Toggle Button */}
+          {onToggleDrawer && (
+            <button
+              type="button"
+              onClick={onToggleDrawer}
+              aria-label={isDrawerOpen ? 'Close navigation drawer' : 'Open navigation drawer'}
+              title={isDrawerOpen ? 'Close Drawer (Esc or ⌘B)' : 'Open SOC Modules (⌘B)'}
+              className={`p-2 rounded-lg border transition cursor-pointer flex items-center justify-center shrink-0 ${isDrawerOpen
+                  ? 'bg-[#e01e37]/10 text-[#e01e37] border-[#e01e37]/40'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#131924] border-zinc-200 dark:border-[#1c2738]'
+                }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          )}
+
           <Link href="/" className="flex items-center gap-2.5 group cursor-pointer select-none">
             {/* Geometric Shield Icon */}
             <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-[#e01e37] to-[#780000] p-0.5 shadow-sm shadow-[#e01e37]/20 group-hover:scale-105 transition-transform">
@@ -82,8 +104,8 @@ export function WazuhHeader({
               onClick={onToggleDataMode}
               title="Click to toggle between Live Wazuh Gateway and Mock Data"
               className={`flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono cursor-pointer transition select-none ${dataMode === 'mock'
-                  ? 'bg-amber-500/15 text-amber-500 border-amber-500/40 hover:bg-amber-500/25 shadow-xs'
-                  : 'bg-zinc-100 dark:bg-[#0d1117] border-zinc-200 dark:border-[#1c2738] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-[#2a3a52]'
+                ? 'bg-amber-500/15 text-amber-500 border-amber-500/40 hover:bg-amber-500/25 shadow-xs'
+                : 'bg-zinc-100 dark:bg-[#0d1117] border-zinc-200 dark:border-[#1c2738] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-[#2a3a52]'
                 }`}
             >
               {dataMode === 'mock' ? (

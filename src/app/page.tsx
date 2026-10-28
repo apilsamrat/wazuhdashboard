@@ -14,6 +14,7 @@ import { InventoryView } from '@/components/wazuh/InventoryView';
 import { ClusterView } from '@/components/wazuh/ClusterView';
 import { WazuhCommandPalette } from '@/components/wazuh/WazuhCommandPalette';
 import { ChangePasswordModal } from '@/components/wazuh/ChangePasswordModal';
+import { WazuhNavigationDrawer } from '@/components/wazuh/WazuhNavigationDrawer';
 import { useDataMode } from '@/lib/wazuh/useDataMode';
 import type { WazuhAgent } from '@/lib/wazuh/types/agents';
 import type { WazuhGroup } from '@/lib/wazuh/types/groups';
@@ -69,7 +70,8 @@ export default function WazuhOperationsDashboard() {
   const [liveAgents, setLiveAgents] = useState<WazuhAgent[]>([]);
   const [liveGroups, setLiveGroups] = useState<WazuhGroup[]>([]);
 
-  // Dialog & search state
+  // Dialog, drawer & search state
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [filterShortcut, setFilterShortcut] = useState<string | null>(null);
@@ -96,12 +98,20 @@ export default function WazuhOperationsDashboard() {
     return liveStats;
   }, [isMock, liveStats]);
 
-  // Global key combination (⌘K / Ctrl+K) listener
+  // Global key combination listeners: ⌘K / Ctrl+K (search), ⌘B / Ctrl+B (drawer), [ (drawer)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setIsDrawerOpen((prev) => !prev);
+      }
+      if (e.key === '[' && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+        e.preventDefault();
+        setIsDrawerOpen((prev) => !prev);
       }
     };
 
@@ -149,11 +159,119 @@ export default function WazuhOperationsDashboard() {
     [isMock, refreshGlobalSearchData]
   );
 
+  const activeTabMeta: Record<
+    SocConsoleTab,
+    { label: string; badge: string; badgeColor: string; icon: React.ReactNode }
+  > = {
+    agents: {
+      label: 'Agents',
+      badge: `${currentStats.total} Total`,
+      badgeColor: 'bg-zinc-200 dark:bg-[#1c2738] text-zinc-700 dark:text-zinc-300',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-[#e01e37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+        </svg>
+      ),
+    },
+    vulnerabilities: {
+      label: 'Vulnerabilities',
+      badge: `${MOCK_WAZUH_VULNERABILITIES.length} CVEs`,
+      badgeColor: 'bg-[#e01e37]/15 text-[#e01e37]',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-[#e01e37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      ),
+    },
+    alerts: {
+      label: 'Security Events',
+      badge: `${MOCK_WAZUH_ALERTS.length} Alerts`,
+      badgeColor: 'bg-purple-500/15 text-purple-400',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+        </svg>
+      ),
+    },
+    mitre: {
+      label: 'MITRE ATT&CK®',
+      badge: `${MOCK_MITRE_TACTICS.length} Tactics`,
+      badgeColor: 'bg-indigo-500/15 text-indigo-400',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      ),
+    },
+    fim: {
+      label: 'Integrity (FIM)',
+      badge: `${MOCK_FIM_EVENTS.length} Events`,
+      badgeColor: 'bg-amber-500/15 text-amber-400',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      ),
+    },
+    sca: {
+      label: 'SCA (CIS)',
+      badge: '87.4%',
+      badgeColor: 'bg-emerald-500/15 text-emerald-400',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+        </svg>
+      ),
+    },
+    compliance: {
+      label: 'Compliance',
+      badge: 'PCI / HIPAA',
+      badgeColor: 'bg-sky-500/15 text-sky-400',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+      ),
+    },
+    inventory: {
+      label: 'System Inventory',
+      badge: 'Ports & Processes',
+      badgeColor: 'bg-zinc-200 dark:bg-[#1c2738] text-zinc-700 dark:text-zinc-300',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-[#e01e37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+        </svg>
+      ),
+    },
+    cluster: {
+      label: 'Cluster & Health',
+      badge: 'Healthy',
+      badgeColor: 'bg-emerald-500/15 text-emerald-400',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      ),
+    },
+    groups: {
+      label: 'Config Groups',
+      badge: `${currentGroups.length} Groups`,
+      badgeColor: 'bg-zinc-200 dark:bg-[#1c2738] text-zinc-700 dark:text-zinc-300',
+      icon: (
+        <svg className="w-3.5 h-3.5 text-[#e01e37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+        </svg>
+      ),
+    },
+  };
+
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#07090e] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#e01e37]/30 transition-colors">
 
-      {/* 1. Unified Wazuh Operations Console Header with Data Source Toggle */}
+      {/* 1. Unified Wazuh Operations Console Header with Data Source Toggle & Drawer Toggle */}
       <WazuhHeader
+        onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
+        isDrawerOpen={isDrawerOpen}
         totalAgents={currentStats.total}
         activeAgents={currentStats.active}
         disconnectedAgents={currentStats.disconnected}
@@ -165,159 +283,43 @@ export default function WazuhOperationsDashboard() {
         onOpenChangePassword={() => setIsPasswordModalOpen(true)}
       />
 
-      {/* 2. Top-level Multi-Dimensional SOC Workspace Navigation */}
+      {/* 2. Left Slide-Out Navigation Drawer */}
+      <WazuhNavigationDrawer
+        isOpen={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
+        activeTab={activeTab}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        stats={{
+          total: currentStats.total,
+          active: currentStats.active,
+          disconnected: currentStats.disconnected,
+        }}
+        groupCount={currentGroups.length}
+        vulnerabilityCount={MOCK_WAZUH_VULNERABILITIES.length}
+        alertCount={MOCK_WAZUH_ALERTS.length}
+        tacticCount={MOCK_MITRE_TACTICS.length}
+        fimCount={MOCK_FIM_EVENTS.length}
+        isMock={isMock}
+      />
+
+      {/* 3. Compact SOC Workspace Context & Breadcrumb Bar */}
       <div className="border-b border-zinc-200 dark:border-[#1c2738] bg-zinc-50/70 dark:bg-[#07090e]/60">
-        <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8">
-          <nav className="flex items-center gap-1.5 overflow-x-auto py-2 text-xs font-mono">
+        <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between text-xs font-mono">
+          <div className="flex items-center gap-2">
+            <span className="text-zinc-400">SOC Console</span>
+            <span className="text-zinc-300 dark:text-[#1c2738]">/</span>
+            <span className="p-1 rounded bg-white dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738]">
+              {activeTabMeta[activeTab].icon}
+            </span>
+            <span className="font-bold text-zinc-900 dark:text-zinc-100">
+              {activeTabMeta[activeTab].label}
+            </span>
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${activeTabMeta[activeTab].badgeColor}`}>
+              {activeTabMeta[activeTab].badge}
+            </span>
+          </div>
 
-            {/* Agents */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('agents')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'agents'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Agents</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-zinc-200 dark:bg-[#1c2738] text-zinc-700 dark:text-zinc-300">
-                {currentStats.total}
-              </span>
-            </button>
 
-            {/* Vulnerabilities */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('vulnerabilities')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'vulnerabilities'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Vulnerabilities</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-[#e01e37]/20 text-[#e01e37] font-bold">
-                {MOCK_WAZUH_VULNERABILITIES.length} CVEs
-              </span>
-            </button>
-
-            {/* Security Alerts */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('alerts')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'alerts'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Security Events</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-purple-500/20 text-purple-400 font-bold">
-                {MOCK_WAZUH_ALERTS.length} Alerts
-              </span>
-            </button>
-
-            {/* MITRE ATT&CK */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('mitre')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'mitre'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>MITRE ATT&CK®</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-indigo-500/20 text-indigo-400 font-bold">
-                {MOCK_MITRE_TACTICS.length} Tactics
-              </span>
-            </button>
-
-            {/* File Integrity (FIM) */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('fim')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'fim'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Integrity (FIM)</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-amber-500/20 text-amber-400 font-bold">
-                {MOCK_FIM_EVENTS.length} Events
-              </span>
-            </button>
-
-            {/* SCA / CIS Benchmarks */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('sca')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'sca'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>SCA (CIS)</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-emerald-500/20 text-emerald-400 font-bold">
-                87.4%
-              </span>
-            </button>
-
-            {/* Compliance */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('compliance')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'compliance'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Compliance</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-sky-500/20 text-sky-400 font-bold">
-                PCI / HIPAA
-              </span>
-            </button>
-
-            {/* Syscollector Inventory */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('inventory')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'inventory'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>System Inventory</span>
-              <span className="text-[10px] opacity-70">
-                Ports & Processes
-              </span>
-            </button>
-
-            {/* Cluster Health */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('cluster')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'cluster'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Cluster & Health</span>
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            </button>
-
-            {/* Config Groups */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('groups')}
-              className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'groups'
-                  ? 'bg-zinc-900 text-white dark:bg-[#131924] dark:text-white shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#0d1117]'
-                }`}
-            >
-              <span>Config Groups</span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] bg-zinc-200 dark:bg-[#1c2738] text-zinc-700 dark:text-zinc-300">
-                {currentGroups.length}
-              </span>
-            </button>
-          </nav>
         </div>
       </div>
 
