@@ -1,0 +1,29 @@
+services:
+  wazuh-dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wazuh-soc-dashboard
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-3001}:3000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      - NODE_ENV=production
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+      # Wazuh Manager API configuration (loaded from .env.local or defaults below)
+      - WAZUH_API_URL=${WAZUH_API_URL:-https://10.20.8.194:55000}
+      - WAZUH_API_USERNAME=${WAZUH_API_USERNAME:-wazuh-wui}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
+      - WAZUH_TIMEOUT_MS=${WAZUH_TIMEOUT_MS:-10000}
+      - WAZUH_ALLOW_SELF_SIGNED_CERT=${WAZUH_ALLOW_SELF_SIGNED_CERT:-true}
+      - WAZUH_VERSION=${WAZUH_VERSION:-4.14.8}
+      - WAZUH_MANAGER_ADDRESS=${WAZUH_MANAGER_ADDRESS:-10.20.8.194}
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000 || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

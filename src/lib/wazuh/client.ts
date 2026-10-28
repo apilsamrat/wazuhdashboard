@@ -50,7 +50,6 @@ export class WazuhClient {
   ): Promise<T> {
     const config = getWazuhConfig();
     const targetUrl = this.buildUrl(endpoint, options.params);
-    const dispatcher = getWazuhDispatcher();
 
     const token = await getWazuhToken();
 
@@ -76,8 +75,6 @@ export class WazuhClient {
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined,
-        // @ts-expect-error Node.js undici dispatcher option
-        dispatcher,
         signal: controller.signal,
       });
 

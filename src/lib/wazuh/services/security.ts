@@ -1,5 +1,5 @@
 import { getWazuhConfig, updateWazuhPassword } from '@/lib/config/env';
-import { getWazuhDispatcher, invalidateWazuhToken, getWazuhToken } from '../auth';
+import { invalidateWazuhToken, getWazuhToken } from '../auth';
 import { wazuhClient } from '../client';
 import { WAZUH_ENDPOINTS } from '../endpoints';
 import { WazuhApiError, WazuhAuthError } from '../errors';
@@ -86,7 +86,6 @@ export class SecurityService {
     console.log(`[SecurityService] → Verifying current credentials for manager user "${username}"...`);
 
     // Step 2: Verify current password against Wazuh Manager authenticate endpoint
-    const dispatcher = getWazuhDispatcher();
     const authUrl = `${config.apiUrl}${WAZUH_ENDPOINTS.AUTH}`;
     const credentials = Buffer.from(`${username}:${currentPassword}`).toString('base64');
 
@@ -96,8 +95,6 @@ export class SecurityService {
         Authorization: `Basic ${credentials}`,
         'Content-Type': 'application/json',
       },
-      // @ts-expect-error dispatcher option in node fetch
-      dispatcher,
     });
 
     if (!authCheckRes.ok) {

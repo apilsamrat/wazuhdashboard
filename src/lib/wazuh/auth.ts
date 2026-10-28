@@ -1,4 +1,3 @@
-import { Agent } from 'undici';
 import { getWazuhConfig } from '../config/env';
 import { WAZUH_ENDPOINTS } from './endpoints';
 import { WazuhAuthError, WazuhConnectionError } from './errors';
@@ -12,27 +11,13 @@ interface CachedToken {
 let tokenCache: CachedToken | null = null;
 let activeAuthPromise: Promise<string> | null = null;
 
-// Reusable custom dispatcher for Wazuh HTTPS requests (isolated self-signed cert handling)
-let cachedDispatcher: Agent | null = null;
-
-export function getWazuhDispatcher(): Agent | undefined {
+// Self-signed cert handling for Node.js native fetch
+export function getWazuhDispatcher(): undefined {
   const config = getWazuhConfig();
-  if (!config.allowSelfSignedCert) {
-    return undefined; // Use system standard root CAs in production
+  if (config.allowSelfSignedCert && typeof process !== 'undefined' && process.env) {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
   }
-
-  if (!cachedDispatcher) {
-    cachedDispatcher = new Agent({
-      connect: {
-        rejectUnauthorized: false,
-      },
-      pipelining: 0,
-      keepAliveTimeout: 10000,
-      keepAliveMaxTimeout: 15000,
-    });
-  }
-
-  return cachedDispatcher;
+  return undefined;
 }
 
 /**
@@ -81,9 +66,6 @@ async function authenticate(): Promise<string> {
         Authorization: `Basic ${credentials}`,
         'Content-Type': 'application/json',
       },
-      // Pass isolated dispatcher for self-signed certificates
-      // @ts-expect-error Node.js undici dispatcher option
-      dispatcher,
       signal: controller.signal,
     });
 
