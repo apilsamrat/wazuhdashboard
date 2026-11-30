@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Wazuh Operations Console | High Density SOC Dashboard",
-  description: "Enterprise Security Operations Center console for Wazuh with real-time agent telemetry",
+  title: "XDR OPS Console | High Density Operations Dashboard",
+  description: "Enterprise XDR Operations Center console with real-time endpoint telemetry",
 };
 
 export default function RootLayout({

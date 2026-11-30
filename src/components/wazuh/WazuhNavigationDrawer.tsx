@@ -410,10 +410,10 @@ export function WazuhNavigationDrawer({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono text-xs font-black tracking-wider text-zinc-900 dark:text-zinc-100 uppercase">
-                  WAZUH
+                  XDR
                 </span>
                 <span className="px-1.5 py-0.2 rounded text-[8px] font-mono font-bold uppercase bg-[#e01e37]/15 text-[#e01e37] border border-[#e01e37]/30">
-                  SOC
+                  OPS
                 </span>
               </div>
               <span className="text-[10px] text-zinc-400 font-mono">

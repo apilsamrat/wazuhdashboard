@@ -32,14 +32,14 @@ export default async function AgentPage({ params }: AgentPageProps) {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs font-black tracking-[0.18em] text-zinc-900 dark:text-zinc-100 uppercase">
-                  WAZUH
+                  XDR
                 </span>
                 <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase tracking-wider bg-[#e01e37]/15 text-[#e01e37] border border-[#e01e37]/30">
-                  SOC
+                  OPS
                 </span>
               </div>
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono tracking-tight block">
-                Host Telemetry &bull; Agent #{id}
+                Console &bull; Agent #{id}
               </span>
             </div>
           </Link>

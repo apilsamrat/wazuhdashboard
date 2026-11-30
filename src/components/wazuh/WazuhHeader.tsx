@@ -57,8 +57,8 @@ export function WazuhHeader({
               aria-label={isDrawerOpen ? 'Close navigation drawer' : 'Open navigation drawer'}
               title={isDrawerOpen ? 'Close Drawer (Esc or ⌘B)' : 'Open SOC Modules (⌘B)'}
               className={`p-2 rounded-lg border transition cursor-pointer flex items-center justify-center shrink-0 ${isDrawerOpen
-                  ? 'bg-[#e01e37]/10 text-[#e01e37] border-[#e01e37]/40'
-                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#131924] border-zinc-200 dark:border-[#1c2738]'
+                ? 'bg-[#e01e37]/10 text-[#e01e37] border-[#e01e37]/40'
+                : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-[#131924] border-zinc-200 dark:border-[#1c2738]'
                 }`}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -85,14 +85,14 @@ export function WazuhHeader({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs font-black tracking-[0.18em] text-zinc-900 dark:text-zinc-100 uppercase">
-                  WAZUH
+                  XDR
                 </span>
                 <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase tracking-wider bg-[#e01e37]/15 text-[#e01e37] border border-[#e01e37]/30">
-                  SOC
+                  OPS
                 </span>
               </div>
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono tracking-tight block">
-                Operations Console
+                Console
               </span>
             </div>
           </Link>
@@ -102,7 +102,7 @@ export function WazuhHeader({
             <button
               type="button"
               onClick={onToggleDataMode}
-              title="Click to toggle between Live Wazuh Gateway and Mock Data"
+              title="Click to toggle between Live Gateway and Mock Data"
               className={`flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono cursor-pointer transition select-none ${dataMode === 'mock'
                 ? 'bg-amber-500/15 text-amber-500 border-amber-500/40 hover:bg-amber-500/25 shadow-xs'
                 : 'bg-zinc-100 dark:bg-[#0d1117] border-zinc-200 dark:border-[#1c2738] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-[#2a3a52]'
@@ -219,7 +219,7 @@ export function WazuhHeader({
           <button
             type="button"
             onClick={onOpenChangePassword}
-            title="Change Wazuh Manager Password"
+            title="Change Manager Password"
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-[#0d1117] dark:hover:bg-[#131924] border border-zinc-200 dark:border-[#1c2738] text-[11px] font-mono text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
           >
             <svg className="w-3.5 h-3.5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">

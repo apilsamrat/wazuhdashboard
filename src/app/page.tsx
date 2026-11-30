@@ -306,7 +306,7 @@ export default function WazuhOperationsDashboard() {
       <div className="border-b border-zinc-200 dark:border-[#1c2738] bg-zinc-50/70 dark:bg-[#07090e]/60">
         <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between text-xs font-mono">
           <div className="flex items-center gap-2">
-            <span className="text-zinc-400">SOC Console</span>
+            <span className="text-zinc-400">XDR OPS Console</span>
             <span className="text-zinc-300 dark:text-[#1c2738]">/</span>
             <span className="p-1 rounded bg-white dark:bg-[#0d1117] border border-zinc-200 dark:border-[#1c2738]">
               {activeTabMeta[activeTab].icon}
@@ -422,12 +422,12 @@ export default function WazuhOperationsDashboard() {
             />
             <span>
               {isMock
-                ? 'Mode: Mock Data (All Wazuh Modules Active: Vulnerabilities, MITRE ATT&CK, FIM, SCA, PCI DSS, Syscollector)'
-                : 'Mode: Connected to Live Wazuh API Gateway'}
+                ? 'Mode: Mock Data (All Security Modules Active: Vulnerabilities, MITRE ATT&CK, FIM, SCA, PCI DSS, Syscollector)'
+                : 'Mode: Connected to Live Gateway'}
             </span>
           </div>
           <div>
-            Wazuh v4.14.8 &bull; OpenSearch Indexer 2.12 &bull; High Density Operations Console
+            v4.14.8 &bull; OpenSearch Indexer 2.12 &bull; XDR OPS Console
           </div>
         </div>
       </footer>

@@ -92,12 +92,12 @@ export function AddAgentModal({ isOpen, onClose, onAgentCreated, groups }: AddAg
             </div>
             <div>
               <h3 className="text-sm font-mono font-bold uppercase text-zinc-900 dark:text-white">
-                {result ? 'Deploy Wazuh Agent' : 'Enroll New Agent'}
+                {result ? 'Deploy Agent' : 'Enroll New Agent'}
               </h3>
               <p className="text-[11px] font-mono text-zinc-400">
                 {result
                   ? 'Execute the commands below on your endpoint to install and connect the agent'
-                  : 'Register a host on the Wazuh Manager and generate deployment plan'}
+                  : 'Register a host on the Manager and generate deployment plan'}
               </p>
             </div>
           </div>

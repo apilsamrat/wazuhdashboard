@@ -109,7 +109,7 @@ export function ChangePasswordModal({ isOpen, onClose, onSuccess }: ChangePasswo
                 Change Manager Password
               </h3>
               <p className="text-[11px] font-mono text-zinc-400">
-                Update credentials for Wazuh Manager API authentication
+                Update credentials for Manager API authentication
               </p>
             </div>
           </div>
@@ -155,7 +155,7 @@ export function ChangePasswordModal({ isOpen, onClose, onSuccess }: ChangePasswo
           <form onSubmit={handleSubmit} className="space-y-3 font-mono">
             {/* Callout */}
             <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-[#07090e] border border-zinc-200 dark:border-[#1c2738] text-[10px] text-zinc-400">
-              Updates the local Wazuh Manager credential and synchronizes the secure server-side session.
+              Updates the local Manager credential and synchronizes the secure server-side session.
             </div>
 
             {/* Current Password */}
