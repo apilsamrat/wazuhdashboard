@@ -7,13 +7,8 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle';
 export interface WazuhHeaderProps {
   onToggleDrawer?: () => void;
   isDrawerOpen?: boolean;
-  totalAgents?: number;
-  activeAgents?: number;
-  disconnectedAgents?: number;
   apiStatus: 'checking' | 'connected' | 'error';
   apiLatencyMs?: number | null;
-  dataMode?: 'live' | 'mock';
-  onToggleDataMode?: () => void;
   onOpenSearch: () => void;
   onOpenChangePassword: () => void;
   onRefresh?: () => void;
@@ -23,13 +18,8 @@ export interface WazuhHeaderProps {
 export function WazuhHeader({
   onToggleDrawer,
   isDrawerOpen = false,
-  totalAgents,
-  activeAgents,
-  disconnectedAgents,
   apiStatus,
   apiLatencyMs,
-  dataMode = 'live',
-  onToggleDataMode,
   onOpenSearch,
   onOpenChangePassword,
   onRefresh,
@@ -97,83 +87,30 @@ export function WazuhHeader({
             </div>
           </Link>
 
-          {/* Data Mode Switcher (Live Gateway vs Mock Data) */}
-          {onToggleDataMode && (
-            <button
-              type="button"
-              onClick={onToggleDataMode}
-              title="Click to toggle between Live Gateway and Mock Data"
-              className={`flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono cursor-pointer transition select-none ${dataMode === 'mock'
-                ? 'bg-amber-500/15 text-amber-500 border-amber-500/40 hover:bg-amber-500/25 shadow-xs'
-                : 'bg-zinc-100 dark:bg-[#0d1117] border-zinc-200 dark:border-[#1c2738] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-[#2a3a52]'
-                }`}
-            >
-              {dataMode === 'mock' ? (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span className="font-semibold">Mock Data</span>
-                  <span className="text-[10px] px-1 py-0.2 rounded bg-amber-500/25 text-amber-400 uppercase font-bold">
-                    MOCK
-                  </span>
-                  <span className="text-[10px] text-zinc-400 font-normal hidden sm:inline">⇄ Switch</span>
-                </>
-              ) : (
-                <>
-                  {apiStatus === 'connected' ? (
-                    <>
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                      </span>
-                      <span className="text-emerald-700 dark:text-emerald-400 font-medium">Live Gateway</span>
-                      {typeof apiLatencyMs === 'number' && (
-                        <span className="text-zinc-400 dark:text-zinc-500 text-[10px]">({apiLatencyMs}ms)</span>
-                      )}
-                    </>
-                  ) : apiStatus === 'checking' ? (
-                    <>
-                      <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                      <span className="text-amber-700 dark:text-amber-400 font-medium">Verifying API...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="h-2 w-2 rounded-full bg-rose-500" />
-                      <span className="text-rose-700 dark:text-rose-400 font-medium">Gateway Offline</span>
-                    </>
-                  )}
-                  <span className="text-[10px] px-1 py-0.2 rounded bg-zinc-200 dark:bg-[#131924] text-zinc-500 uppercase font-bold">
-                    LIVE
-                  </span>
-                  <span className="text-[10px] text-zinc-400 font-normal hidden sm:inline">⇄ Switch</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-
-        {/* Center: Live Real Counts Telemetry */}
-        <div className="hidden lg:flex items-center gap-6 px-4 py-1 rounded-lg bg-zinc-50 dark:bg-[#0d1117]/80 border border-zinc-200/80 dark:border-[#1c2738] text-[11px] font-mono">
-          <div className="flex items-center gap-2">
-            <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-semibold">Total Agents</span>
-            <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
-              {totalAgents !== undefined ? totalAgents : '—'}
-            </span>
-          </div>
-          <div className="h-3 w-px bg-zinc-300 dark:bg-[#1c2738]" />
-          <div className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-semibold">Active</span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {activeAgents !== undefined ? activeAgents : '—'}
-            </span>
-          </div>
-          <div className="h-3 w-px bg-zinc-300 dark:bg-[#1c2738]" />
-          <div className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-            <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-semibold">Disconnected</span>
-            <span className="font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-              {disconnectedAgents !== undefined ? disconnectedAgents : '—'}
-            </span>
+          {/* Live Gateway Status */}
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-mono bg-zinc-100 dark:bg-[#0d1117] border-zinc-200 dark:border-[#1c2738] text-zinc-700 dark:text-zinc-300 select-none">
+            {apiStatus === 'connected' ? (
+              <>
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Live Gateway</span>
+                {typeof apiLatencyMs === 'number' && (
+                  <span className="text-zinc-400 dark:text-zinc-500 text-[10px]">({apiLatencyMs}ms)</span>
+                )}
+              </>
+            ) : apiStatus === 'checking' ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                <span className="text-amber-700 dark:text-amber-400 font-medium">Verifying API...</span>
+              </>
+            ) : (
+              <>
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                <span className="text-rose-700 dark:text-rose-400 font-medium">Gateway Offline</span>
+              </>
+            )}
           </div>
         </div>
 

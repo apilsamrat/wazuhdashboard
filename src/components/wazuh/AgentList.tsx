@@ -7,7 +7,6 @@ import type { WazuhGroup } from '@/lib/wazuh/types/groups';
 import { AgentStatusBadge } from './AgentStatusBadge';
 import { AddAgentModal } from './AddAgentModal';
 import { GroupsList } from './GroupsList';
-import { MOCK_WAZUH_AGENTS, MOCK_WAZUH_GROUPS } from '@/lib/wazuh/mockData';
 
 interface ApiResponse {
   success: boolean;
@@ -41,10 +40,9 @@ export interface AgentListProps {
     latencyMs?: number | null;
   }) => void;
   filterShortcut?: string | null;
-  isMock?: boolean;
 }
 
-export function AgentList({ onStatsChange, filterShortcut, isMock = false }: AgentListProps) {
+export function AgentList({ onStatsChange, filterShortcut }: AgentListProps) {
   const router = useRouter();
 
   // Navigation tab: 'agents' vs 'groups'
@@ -113,29 +111,6 @@ export function AgentList({ onStatsChange, filterShortcut, isMock = false }: Age
   useEffect(() => {
     let cancelled = false;
 
-    if (isMock) {
-      setError(null);
-      setIsLoading(false);
-      setIsLoadingGroups(false);
-      setAgents(MOCK_WAZUH_AGENTS);
-      setGroups(MOCK_WAZUH_GROUPS);
-      setLastRefreshed(new Date());
-
-      const activeCount = MOCK_WAZUH_AGENTS.filter((a) => a.status.toLowerCase() === 'active').length;
-      const disconnCount = MOCK_WAZUH_AGENTS.filter((a) => a.status.toLowerCase() === 'disconnected').length;
-
-      if (onStatsChange) {
-        onStatsChange({
-          total: MOCK_WAZUH_AGENTS.length,
-          active: activeCount,
-          disconnected: disconnCount,
-          apiStatus: 'connected',
-          latencyMs: 8,
-        });
-      }
-      return;
-    }
-
     if (onStatsChange) {
       onStatsChange({
         total: 0,
@@ -190,22 +165,12 @@ export function AgentList({ onStatsChange, filterShortcut, isMock = false }: Age
     return () => {
       cancelled = true;
     };
-  }, [fetchAgentsData, fetchGroupsData, onStatsChange, isMock]);
+  }, [fetchAgentsData, fetchGroupsData, onStatsChange]);
 
   // Manual refresh
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     setError(null);
-
-    if (isMock) {
-      setTimeout(() => {
-        setAgents(MOCK_WAZUH_AGENTS);
-        setGroups(MOCK_WAZUH_GROUPS);
-        setLastRefreshed(new Date());
-        setIsRefreshing(false);
-      }, 350);
-      return;
-    }
 
     try {
       const [{ agents: agentList, latency }, groupList] = await Promise.all([
@@ -266,15 +231,6 @@ export function AgentList({ onStatsChange, filterShortcut, isMock = false }: Age
 
     setRestartingId(agent.id);
     setRestartMessage(null);
-
-    if (isMock) {
-      setTimeout(() => {
-        setRestartingId(null);
-        setRestartMessage({ id: agent.id, text: 'Restart signal delivered (Demo)' });
-        setTimeout(() => setRestartMessage(null), 4000);
-      }, 500);
-      return;
-    }
 
     try {
       const res = await fetch(`/api/wazuh/agents/${agent.id}/restart`, {

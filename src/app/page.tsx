@@ -15,23 +15,8 @@ import { ClusterView } from '@/components/wazuh/ClusterView';
 import { WazuhCommandPalette } from '@/components/wazuh/WazuhCommandPalette';
 import { ChangePasswordModal } from '@/components/wazuh/ChangePasswordModal';
 import { WazuhNavigationDrawer } from '@/components/wazuh/WazuhNavigationDrawer';
-import { useDataMode } from '@/lib/wazuh/useDataMode';
 import type { WazuhAgent } from '@/lib/wazuh/types/agents';
 import type { WazuhGroup } from '@/lib/wazuh/types/groups';
-import {
-  MOCK_WAZUH_AGENTS,
-  MOCK_WAZUH_GROUPS,
-  MOCK_WAZUH_VULNERABILITIES,
-  MOCK_WAZUH_ALERTS,
-  MOCK_WAZUH_CLUSTER_STATUS,
-  MOCK_MITRE_TACTICS,
-  MOCK_FIM_EVENTS,
-  MOCK_SCA_POLICIES,
-  MOCK_SCA_CHECKS,
-  MOCK_COMPLIANCE_FRAMEWORKS,
-  MOCK_COMPLIANCE_REQUIREMENTS,
-  MOCK_SYSCOLLECTOR_INVENTORY,
-} from '@/lib/wazuh/mockData';
 
 export type SocConsoleTab =
   | 'agents'
@@ -46,8 +31,6 @@ export type SocConsoleTab =
   | 'groups';
 
 export default function WazuhOperationsDashboard() {
-  const { dataMode, toggleDataMode, isMock } = useDataMode();
-
   // Active top-level SOC view tab
   const [activeTab, setActiveTab] = useState<SocConsoleTab>('agents');
 
@@ -76,27 +59,9 @@ export default function WazuhOperationsDashboard() {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [filterShortcut, setFilterShortcut] = useState<string | null>(null);
 
-  // Active dataset depending on data mode
-  const currentAgents = useMemo(() => {
-    return isMock ? MOCK_WAZUH_AGENTS : liveAgents;
-  }, [isMock, liveAgents]);
-
-  const currentGroups = useMemo(() => {
-    return isMock ? MOCK_WAZUH_GROUPS : liveGroups;
-  }, [isMock, liveGroups]);
-
-  const currentStats = useMemo(() => {
-    if (isMock) {
-      return {
-        total: MOCK_WAZUH_AGENTS.length,
-        active: MOCK_WAZUH_AGENTS.filter((a) => a.status.toLowerCase() === 'active').length,
-        disconnected: MOCK_WAZUH_AGENTS.filter((a) => a.status.toLowerCase() === 'disconnected').length,
-        apiStatus: 'connected' as const,
-        latencyMs: 6,
-      };
-    }
-    return liveStats;
-  }, [isMock, liveStats]);
+  const currentAgents = liveAgents;
+  const currentGroups = liveGroups;
+  const currentStats = liveStats;
 
   // Global key combination listeners: ⌘K / Ctrl+K (search), ⌘B / Ctrl+B (drawer), [ (drawer)
   useEffect(() => {
@@ -121,7 +86,6 @@ export default function WazuhOperationsDashboard() {
 
   // Fetch real agent and group records for the global search palette
   const refreshGlobalSearchData = useCallback(async () => {
-    if (isMock) return;
     try {
       const [agentsRes, groupsRes] = await Promise.all([
         fetch('/api/wazuh/agents').then((r) => r.json()),
@@ -137,7 +101,7 @@ export default function WazuhOperationsDashboard() {
     } catch {
       // Handled inside AgentList
     }
-  }, [isMock]);
+  }, []);
 
   useEffect(() => {
     refreshGlobalSearchData();
@@ -151,12 +115,10 @@ export default function WazuhOperationsDashboard() {
       apiStatus: 'checking' | 'connected' | 'error';
       latencyMs?: number | null;
     }) => {
-      if (!isMock) {
-        setLiveStats(newStats);
-        refreshGlobalSearchData();
-      }
+      setLiveStats(newStats);
+      refreshGlobalSearchData();
     },
-    [isMock, refreshGlobalSearchData]
+    [refreshGlobalSearchData]
   );
 
   const activeTabMeta: Record<
@@ -175,7 +137,7 @@ export default function WazuhOperationsDashboard() {
     },
     vulnerabilities: {
       label: 'Vulnerabilities',
-      badge: `${MOCK_WAZUH_VULNERABILITIES.length} CVEs`,
+      badge: '0 CVEs',
       badgeColor: 'bg-[#e01e37]/15 text-[#e01e37]',
       icon: (
         <svg className="w-3.5 h-3.5 text-[#e01e37]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -185,7 +147,7 @@ export default function WazuhOperationsDashboard() {
     },
     alerts: {
       label: 'Security Events',
-      badge: `${MOCK_WAZUH_ALERTS.length} Alerts`,
+      badge: '0 Alerts',
       badgeColor: 'bg-purple-500/15 text-purple-400',
       icon: (
         <svg className="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -195,7 +157,7 @@ export default function WazuhOperationsDashboard() {
     },
     mitre: {
       label: 'MITRE ATT&CK®',
-      badge: `${MOCK_MITRE_TACTICS.length} Tactics`,
+      badge: '0 Tactics',
       badgeColor: 'bg-indigo-500/15 text-indigo-400',
       icon: (
         <svg className="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -205,7 +167,7 @@ export default function WazuhOperationsDashboard() {
     },
     fim: {
       label: 'Integrity (FIM)',
-      badge: `${MOCK_FIM_EVENTS.length} Events`,
+      badge: '0 Events',
       badgeColor: 'bg-amber-500/15 text-amber-400',
       icon: (
         <svg className="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -268,17 +230,12 @@ export default function WazuhOperationsDashboard() {
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#07090e] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#e01e37]/30 transition-colors">
 
-      {/* 1. Unified Wazuh Operations Console Header with Data Source Toggle & Drawer Toggle */}
+      {/* 1. Unified Wazuh Operations Console Header */}
       <WazuhHeader
         onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
         isDrawerOpen={isDrawerOpen}
-        totalAgents={currentStats.total}
-        activeAgents={currentStats.active}
-        disconnectedAgents={currentStats.disconnected}
         apiStatus={currentStats.apiStatus}
         apiLatencyMs={currentStats.latencyMs}
-        dataMode={dataMode}
-        onToggleDataMode={toggleDataMode}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenChangePassword={() => setIsPasswordModalOpen(true)}
       />
@@ -295,11 +252,11 @@ export default function WazuhOperationsDashboard() {
           disconnected: currentStats.disconnected,
         }}
         groupCount={currentGroups.length}
-        vulnerabilityCount={MOCK_WAZUH_VULNERABILITIES.length}
-        alertCount={MOCK_WAZUH_ALERTS.length}
-        tacticCount={MOCK_MITRE_TACTICS.length}
-        fimCount={MOCK_FIM_EVENTS.length}
-        isMock={isMock}
+        vulnerabilityCount={0}
+        alertCount={0}
+        tacticCount={0}
+        fimCount={0}
+        isMock={false}
       />
 
       {/* 3. Compact SOC Workspace Context & Breadcrumb Bar */}
@@ -329,57 +286,87 @@ export default function WazuhOperationsDashboard() {
           <AgentList
             onStatsChange={handleStatsChange}
             filterShortcut={filterShortcut}
-            isMock={isMock}
           />
         )}
 
         {activeTab === 'vulnerabilities' && (
           <VulnerabilitiesView
-            vulnerabilities={MOCK_WAZUH_VULNERABILITIES}
+            vulnerabilities={[]}
           />
         )}
 
         {activeTab === 'alerts' && (
           <AlertsView
-            alerts={MOCK_WAZUH_ALERTS}
+            alerts={[]}
           />
         )}
 
         {activeTab === 'mitre' && (
           <MitreAttackView
-            tactics={MOCK_MITRE_TACTICS}
+            tactics={[]}
           />
         )}
 
         {activeTab === 'fim' && (
           <FimView
-            events={MOCK_FIM_EVENTS}
+            events={[]}
           />
         )}
 
         {activeTab === 'sca' && (
           <ScaView
-            policies={MOCK_SCA_POLICIES}
-            checks={MOCK_SCA_CHECKS}
+            policies={[]}
+            checks={[]}
           />
         )}
 
         {activeTab === 'compliance' && (
           <ComplianceView
-            frameworks={MOCK_COMPLIANCE_FRAMEWORKS}
-            requirements={MOCK_COMPLIANCE_REQUIREMENTS}
+            frameworks={[]}
+            requirements={[]}
           />
         )}
 
         {activeTab === 'inventory' && (
           <InventoryView
-            inventory={MOCK_SYSCOLLECTOR_INVENTORY}
+            inventory={{
+              processes: [],
+              ports: [],
+              packages: [],
+              interfaces: [],
+            }}
           />
         )}
 
         {activeTab === 'cluster' && (
           <ClusterView
-            health={MOCK_WAZUH_CLUSTER_STATUS}
+            health={{
+              manager: {
+                status: currentStats.apiStatus === 'connected' ? 'online' : 'offline',
+                version: '—',
+                compilation_date: '—',
+                openssl_version: '—',
+                node_name: '—',
+                cluster_name: '—',
+                daemons: [],
+                nodes: [],
+              },
+              indexer: {
+                status: currentStats.apiStatus === 'connected' ? 'green' : 'red',
+                engine: 'OpenSearch',
+                cluster_name: '—',
+                nodes_count: 0,
+                indices_count: 0,
+                shards_count: 0,
+                docs_count: 0,
+                storage_bytes: 0,
+                storage_formatted: '0 B',
+                jvm_heap_used_percent: 0,
+              },
+              sca_compliance_score: 0,
+              fim_files_monitored: 0,
+              timestamp: new Date().toISOString(),
+            }}
           />
         )}
 
@@ -388,7 +375,7 @@ export default function WazuhOperationsDashboard() {
             groups={currentGroups}
             isLoading={false}
             onRefresh={() => {
-              if (!isMock) refreshGlobalSearchData();
+              refreshGlobalSearchData();
             }}
           />
         )}
@@ -416,15 +403,8 @@ export default function WazuhOperationsDashboard() {
       <footer className="border-t border-zinc-200 dark:border-[#1c2738] bg-white/50 dark:bg-[#07090e]/80 py-3 mt-auto">
         <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
           <div className="flex items-center gap-2">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${isMock ? 'bg-amber-500' : 'bg-emerald-500'
-                }`}
-            />
-            <span>
-              {isMock
-                ? 'Mode: Mock Data (All Security Modules Active: Vulnerabilities, MITRE ATT&CK, FIM, SCA, PCI DSS, Syscollector)'
-                : 'Mode: Connected to Live Gateway'}
-            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span>Mode: Connected to Live Gateway</span>
           </div>
           <div>
             v4.14.8 &bull; OpenSearch Indexer 2.12 &bull; XDR OPS Console

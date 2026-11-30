@@ -9,7 +9,6 @@ import type { PlatformId } from '@/lib/wazuh/types/deployment';
 import { AgentStatusBadge } from './AgentStatusBadge';
 import { AgentInstallationGuide } from './AgentInstallationGuide';
 import { AgentLogsViewer } from './AgentLogsViewer';
-import { getMockAgentById, MOCK_WAZUH_GROUPS } from '@/lib/wazuh/mockData';
 
 interface AgentDetailsViewProps {
   agentId: string;
@@ -57,14 +56,7 @@ export function AgentDetailsView({ agentId }: AgentDetailsViewProps) {
         setAllGroups(groupsData.data.groups);
       }
     } catch (err) {
-      const mockFallback = getMockAgentById(agentId);
-      if (mockFallback) {
-        setAgent(mockFallback);
-        setAllGroups(MOCK_WAZUH_GROUPS);
-        setError(null);
-      } else {
-        setError(err instanceof Error ? err.message : 'Error fetching agent details.');
-      }
+      setError(err instanceof Error ? err.message : 'Error fetching agent details.');
     } finally {
       setIsLoading(false);
     }
@@ -95,14 +87,7 @@ export function AgentDetailsView({ agentId }: AgentDetailsViewProps) {
         }
       } catch (err) {
         if (!cancelled) {
-          const mockFallback = getMockAgentById(agentId);
-          if (mockFallback) {
-            setAgent(mockFallback);
-            setAllGroups(MOCK_WAZUH_GROUPS);
-            setError(null);
-          } else {
-            setError(err instanceof Error ? err.message : 'Error fetching agent details.');
-          }
+          setError(err instanceof Error ? err.message : 'Error fetching agent details.');
         }
       } finally {
         if (!cancelled) {
